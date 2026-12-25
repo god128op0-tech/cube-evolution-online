@@ -1,1 +1,489 @@
-a
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cube Evolution Online</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #000; }
+    canvas { display: block; width: 100%; height: 100%; background: #fff; }
+    .hud-box { position: fixed; border: 2px solid #000; background: #fff; padding: 6px 8px; font-size: 11px; line-height: 1.35; z-index: 10; }
+    #stats { top: 8px; left: 8px; min-width: 120px; }
+    .row { display: flex; justify-content: space-between; gap: 10px; }
+    #minimapWrap { top: 8px; right: 8px; padding: 0; }
+    #mini { display: block; width: 112px; height: 112px; background: #fff; }
+    #mapLabel { background: #000; color: #fff; font-size: 10px; font-weight: 700; text-align: center; padding: 2px 0; }
+    #bottomHud { bottom: 8px; left: 50%; transform: translateX(-50%); width: 220px; max-width: 48vw; text-align: center; }
+    #ageTxt { font-weight: 800; font-size: 12px; margin-bottom: 3px; }
+    .bar-row { display: grid; grid-template-columns: 48px 1fr 28px; align-items: center; gap: 4px; font-size: 9px; margin-top: 2px; }
+    .bar-bg { border: 1.5px solid #000; height: 7px; background: #fff; }
+    .bar-fill { height: 100%; background: #000; }
+    .dpad { position: fixed; bottom: 10px; left: 10px; display: grid; grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 42px); gap: 3px; z-index: 10; }
+    .pad-btn, .skill-btn { border: 2px solid #000; background: #fff; color: #000; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+    .pad-btn:active, .skill-btn:active, .skill-btn.active { background: #000; color: #fff; }
+    .skills { position: fixed; bottom: 10px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; z-index: 10; }
+    .cmd-row { display: flex; gap: 4px; }
+    .cmd-row.hidden { display: none; }
+    .cmd-row .skill-btn { width: 58px; height: 34px; font-size: 9px; }
+    .skill-btn { width: 96px; height: 38px; font-size: 10px; }
+    .skill-btn.big { height: 48px; }
+    .skill-btn.hidden { display: none; }
+    .skill-sub { font-size: 8px; font-weight: 600; opacity: 0.78; }
+    .overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.94); display: flex; align-items: center; justify-content: center; z-index: 30; }
+    .overlay.hidden { display: none; }
+    .card { border: 2.5px solid #000; background: #fff; padding: 18px 16px; width: min(92vw, 440px); text-align: center; }
+    .card h1 { font-size: 20px; letter-spacing: 0.5px; margin-bottom: 6px; }
+    .card p { font-size: 12px; color: #444; margin-bottom: 12px; }
+    .card input { width: 100%; border: 2px solid #000; padding: 10px; font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 10px; }
+    .primary-btn { width: 100%; border: 2px solid #000; background: #000; color: #fff; padding: 11px; font-weight: 800; font-size: 14px; cursor: pointer; }
+    .class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .class-btn { border: 2px solid #000; background: #fff; color: #000; padding: 10px 8px; cursor: pointer; font-weight: 800; font-size: 12px; text-align: left; }
+    .class-btn span { display: block; font-size: 9px; font-weight: 500; margin-top: 4px; color: #333; line-height: 1.3; }
+    #trapBanner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); background: #000; color: #fff; padding: 4px 12px; font-size: 11px; font-weight: 800; z-index: 20; }
+    #trapBanner.hidden { display: none; }
+    @media (max-width: 560px) {
+      .dpad { grid-template-columns: repeat(3, 35px); grid-template-rows: repeat(3, 35px); }
+      .skill-btn { width: 82px; height: 34px; font-size: 9px; }
+      .cmd-row .skill-btn { width: 46px; height: 30px; font-size: 8px; }
+      #mini { width: 84px; height: 84px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="trapBanner" class="hidden">TRAPPED INSIDE HOST</div>
+
+  <div class="hud-box" id="stats">
+    <div class="row"><span>HP</span><b id="hpVal">10.0 / 10.0</b></div>
+    <div class="row"><span>SIZE</span><b id="sizeVal">24.0</b></div>
+    <div class="row"><span>TRAPPED</span><b id="trapVal">0</b></div>
+    <div class="row"><span>EATEN</span><b id="eatenVal">0</b></div>
+    <div class="row"><span>ONLINE</span><b id="onlineVal">1</b></div>
+    <div id="statusTxt" style="font-size:9px;margin-top:2px;font-weight:700;">CONNECTING...</div>
+  </div>
+
+  <div class="hud-box" id="minimapWrap">
+    <canvas id="mini" width="112" height="112"></canvas>
+    <div id="mapLabel">MAP · 30s</div>
+  </div>
+
+  <div class="hud-box" id="bottomHud">
+    <div id="ageTxt">AGE 0.0</div>
+    <div class="bar-row"><span>WATER</span><div class="bar-bg"><div class="bar-fill" id="wBar"></div></div><span id="wPct">100%</span></div>
+    <div class="bar-row"><span>FOOD</span><div class="bar-bg"><div class="bar-fill" id="fBar"></div></div><span id="fPct">100%</span></div>
+    <div class="bar-row"><span>FATIGUE</span><div class="bar-bg"><div class="bar-fill" id="tBar"></div></div><span id="tPct">0%</span></div>
+  </div>
+
+  <div class="dpad">
+    <div></div><button class="pad-btn" id="btnUp">▲</button><div></div>
+    <button class="pad-btn" id="btnLeft">◀</button><div></div><button class="pad-btn" id="btnRight">▶</button>
+    <div></div><button class="pad-btn" id="btnDown">▼</button><div></div>
+  </div>
+
+  <div class="skills">
+    <div class="cmd-row hidden" id="momCmdRow">
+      <button class="skill-btn" id="btnRally">RALLY<span class="skill-sub">R</span></button>
+      <button class="skill-btn" id="btnFree">FREE<span class="skill-sub">F</span></button>
+      <button class="skill-btn active" id="btnPull">PULL<span class="skill-sub" id="pullSub">ON · G</span></button>
+    </div>
+    <button class="skill-btn hidden" id="btnMode"><span id="modeName">ANCHOR</span><span class="skill-sub" id="modeSub">OFF · F</span></button>
+    <button class="skill-btn hidden" id="btnSpawn"><span id="spawnName">SPAWN</span><span class="skill-sub" id="spawnSub">Q</span></button>
+    <button class="skill-btn" id="btnDash">DASH<span class="skill-sub">SHIFT</span></button>
+    <button class="skill-btn big" id="btnSuck">SUCK<span class="skill-sub">HOLD: OPEN/CLOSE</span></button>
+  </div>
+
+  <div class="overlay" id="joinOverlay">
+    <div class="card">
+      <h1>CUBE EVOLUTION ONLINE</h1>
+      <p>Full multiplayer survival · Mobile D-pad + 2-finger pinch zoom.</p>
+      <input id="nameInput" maxlength="14" placeholder="Enter nickname..." value="CUBE" />
+      <button class="primary-btn" id="btnJoin">PLAY ONLINE</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="classOverlay">
+    <div class="card">
+      <h1>AGE 25 · CHOOSE CLASS</h1>
+      <p>Select your path:</p>
+      <div class="class-grid">
+        <button class="class-btn" data-cls="mothership">MOTHERSHIP<span>Instant Size 200 · Slow · SPAWN up to 30 minions (Q) · RALLY (R) / FREE (F) · PULL/SHELTER (G) · 10s open-gap FUSE.</span></button>
+        <button class="class-btn" data-cls="tower">TOWER<span>Size ×1.45 · ANCHOR (F) 38% defense &amp; strong suction · up to 12 TURRETS (Q) · Tap SUCK for PULSE.</span></button>
+        <button class="class-btn" data-cls="mirage">MIRAGE<span>Black Water resist · DISGUISE (Q) +50% Ambush &amp; Reverse-Eat · PARASITE (F) shrink &amp; siphon host.</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="deadOverlay">
+    <div class="card">
+      <h1>DEFEATED</h1>
+      <p>You were consumed or ran out of HP.</p>
+      <button class="primary-btn" id="btnRespawn">RESPAWN</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const mini = document.getElementById('mini');
+      const mctx = mini.getContext('2d');
+
+      const hpVal = document.getElementById('hpVal');
+      const sizeVal = document.getElementById('sizeVal');
+      const trapVal = document.getElementById('trapVal');
+      const eatenVal = document.getElementById('eatenVal');
+      const onlineVal = document.getElementById('onlineVal');
+      const statusTxt = document.getElementById('statusTxt');
+      const trapBanner = document.getElementById('trapBanner');
+      const mapLabel = document.getElementById('mapLabel');
+      const ageTxt = document.getElementById('ageTxt');
+      const wBar = document.getElementById('wBar'), wPct = document.getElementById('wPct');
+      const fBar = document.getElementById('fBar'), fPct = document.getElementById('fPct');
+      const tBar = document.getElementById('tBar'), tPct = document.getElementById('tPct');
+      const momCmdRow = document.getElementById('momCmdRow');
+      const btnPull = document.getElementById('btnPull'), pullSub = document.getElementById('pullSub');
+      const btnMode = document.getElementById('btnMode'), modeName = document.getElementById('modeName'), modeSub = document.getElementById('modeSub');
+      const btnSpawn = document.getElementById('btnSpawn'), spawnName = document.getElementById('spawnName'), spawnSub = document.getElementById('spawnSub');
+      const joinOverlay = document.getElementById('joinOverlay');
+      const classOverlay = document.getElementById('classOverlay');
+      const deadOverlay = document.getElementById('deadOverlay');
+
+      let ws = null, myId = null, worldSize = 6400;
+      let ponds = [], rivers = [];
+      let state = { players: [], npcs: [], minions: [], turrets: [], pulses: [], beams: [], shapes: [], waterTimer: 30, ponds: [] };
+      let camX = 0, camY = 0, zoom = 1.0;
+      let keys = { u: false, d: false, l: false, r: false, suck: false };
+      let suckStart = 0;
+      let classShown = false;
+      const pointers = new Map();
+      let lastPinch = 0;
+
+      function fmtStat(v) {
+        if (!Number.isFinite(v)) return '0.0';
+        if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+        if (v >= 1e4) return (v / 1e3).toFixed(1) + 'k';
+        return v.toFixed(1);
+      }
+
+      function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function connect(name) {
+        const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+        ws = new WebSocket(proto + location.host);
+        ws.onopen = () => {
+          statusTxt.textContent = 'ONLINE';
+          ws.send(JSON.stringify({ type: 'join', name }));
+        };
+        ws.onmessage = (ev) => {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'welcome') {
+            myId = msg.id; worldSize = msg.worldSize; ponds = msg.ponds; rivers = msg.rivers;
+          } else if (msg.type === 'state') {
+            state = msg;
+            updateHud();
+          }
+        };
+        ws.onclose = () => { statusTxt.textContent = 'DISCONNECTED'; };
+      }
+
+      document.getElementById('btnJoin').addEventListener('click', () => {
+        joinOverlay.classList.add('hidden');
+        connect((document.getElementById('nameInput').value || 'CUBE').trim());
+      });
+
+      document.getElementById('btnRespawn').addEventListener('click', () => {
+        classShown = false;
+        deadOverlay.classList.add('hidden');
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'respawn' }));
+      });
+
+      document.querySelectorAll('.class-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          classOverlay.classList.add('hidden');
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'class', value: btn.dataset.cls }));
+        });
+      });
+
+      function sendInput() {
+        if (!ws || ws.readyState !== 1) return;
+        const mx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+        const my = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
+        ws.send(JSON.stringify({ type: 'input', mx, my, suck: keys.suck }));
+      }
+      setInterval(sendInput, 50);
+
+      function bindHold(id, prop, isSuck = false) {
+        const el = document.getElementById(id);
+        const down = (e) => {
+          e.preventDefault();
+          if (isSuck && !keys.suck) suckStart = performance.now();
+          keys[prop] = true;
+          sendInput();
+        };
+        const up = (e) => {
+          e.preventDefault();
+          if (isSuck && keys.suck && performance.now() - suckStart < 220) {
+            const me = state.players.find((p) => p.id === myId);
+            if (me && me.classType === 'tower' && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'pulse' }));
+          }
+          keys[prop] = false;
+          sendInput();
+        };
+        el.addEventListener('pointerdown', down);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+        el.addEventListener('pointerleave', up);
+      }
+      bindHold('btnUp', 'u'); bindHold('btnDown', 'd'); bindHold('btnLeft', 'l'); bindHold('btnRight', 'r');
+      bindHold('btnSuck', 'suck', true);
+
+      function sendAct(which) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'action', which })); }
+      document.getElementById('btnDash').addEventListener('pointerdown', (e) => { e.preventDefault(); if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'dash' })); });
+      document.getElementById('btnRally').addEventListener('pointerdown', (e) => { e.preventDefault(); sendAct('r'); });
+      document.getElementById('btnFree').addEventListener('pointerdown', (e) => { e.preventDefault(); sendAct('f'); });
+      btnPull.addEventListener('pointerdown', (e) => { e.preventDefault(); sendAct('g'); });
+      btnMode.addEventListener('pointerdown', (e) => { e.preventDefault(); sendAct('f'); });
+      btnSpawn.addEventListener('pointerdown', (e) => { e.preventDefault(); sendAct('q'); });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.u = true;
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.d = true;
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.l = true;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.r = true;
+        if (e.key === ' ' || e.key === 'e' || e.key === 'E') { e.preventDefault(); if (!keys.suck) suckStart = performance.now(); keys.suck = true; }
+        if (e.key === 'Shift' && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'dash' }));
+        if (e.key === 'q' || e.key === 'Q') sendAct('q');
+        if (e.key === 'r' || e.key === 'R') sendAct('r');
+        if (e.key === 'f' || e.key === 'F') sendAct('f');
+        if (e.key === 'g' || e.key === 'G') sendAct('g');
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.u = false;
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.d = false;
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.l = false;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.r = false;
+        if (e.key === ' ' || e.key === 'e' || e.key === 'E') {
+          if (keys.suck && performance.now() - suckStart < 220) {
+            const me = state.players.find((p) => p.id === myId);
+            if (me && me.classType === 'tower' && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'pulse' }));
+          }
+          keys.suck = false;
+        }
+      });
+
+      canvas.addEventListener('pointerdown', (e) => { pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2) {
+          const pts = [...pointers.values()];
+          const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinch > 0 && d > 5) zoom = Math.max(0.06, Math.min(2.2, zoom * (d / lastPinch)));
+          lastPinch = d;
+        }
+      });
+      const clr = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) lastPinch = 0; };
+      canvas.addEventListener('pointerup', clr);
+      canvas.addEventListener('pointercancel', clr);
+      canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.06, Math.min(2.2, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
+
+      function updateHud() {
+        onlineVal.textContent = String(state.players.length);
+        mapLabel.textContent = 'MAP · ' + (state.waterTimer || 30) + 's';
+        const me = state.players.find((p) => p.id === myId);
+        if (!me) return;
+        hpVal.textContent = fmtStat(me.hp) + ' / ' + fmtStat(me.maxHp);
+        sizeVal.textContent = fmtStat(me.size);
+        trapVal.textContent = String(me.trapped || 0);
+        eatenVal.textContent = String(me.eaten || 0);
+        ageTxt.textContent = 'AGE ' + me.age.toFixed(1);
+        wBar.style.width = me.water + '%'; wPct.textContent = me.water + '%';
+        fBar.style.width = me.food + '%'; fPct.textContent = me.food + '%';
+        tBar.style.width = me.fatigue + '%'; tPct.textContent = me.fatigue + '%';
+        trapBanner.classList.toggle('hidden', !me.trappedBy);
+        if (!me.alive) { deadOverlay.classList.remove('hidden'); return; }
+        if (me.classType === 'base' && me.age >= 25 && !classShown) { classShown = true; classOverlay.classList.remove('hidden'); }
+
+        if (me.classType === 'mothership') {
+          momCmdRow.classList.remove('hidden');
+          btnMode.classList.add('hidden');
+          btnSpawn.classList.remove('hidden');
+          spawnName.textContent = 'SPAWN';
+          spawnSub.textContent = '+' + me.charges + ' · Q';
+          btnPull.classList.toggle('active', !!me.minionPullOn);
+          pullSub.textContent = (me.minionPullOn ? 'ON' : 'OFF') + ' · G';
+        } else if (me.classType === 'tower') {
+          momCmdRow.classList.add('hidden');
+          btnMode.classList.remove('hidden');
+          btnSpawn.classList.remove('hidden');
+          modeName.textContent = 'ANCHOR';
+          modeSub.textContent = (me.isAnchored ? 'ON' : 'OFF') + ' · F';
+          btnMode.classList.toggle('active', !!me.isAnchored);
+          spawnName.textContent = 'TURRET';
+          spawnSub.textContent = '+' + me.charges + ' · Q';
+        } else if (me.classType === 'mirage') {
+          momCmdRow.classList.add('hidden');
+          btnMode.classList.remove('hidden');
+          btnSpawn.classList.remove('hidden');
+          spawnName.textContent = 'DISGUISE';
+          spawnSub.textContent = (me.disguiseKind ? me.disguiseKind.toUpperCase() : 'OFF') + ' · Q';
+          btnSpawn.classList.toggle('active', !!me.disguiseKind);
+          modeName.textContent = 'PARASITE';
+          modeSub.textContent = (me.isParasite ? 'ON' : 'OFF') + ' · F';
+          btnMode.classList.toggle('active', !!me.isParasite);
+        } else {
+          momCmdRow.classList.add('hidden');
+          btnMode.classList.add('hidden');
+          btnSpawn.classList.add('hidden');
+        }
+      }
+
+      function drawCube(x, y, size, gap, label, cls, isParasite, disguiseKind, trapped, fusion, isAnchored) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (disguiseKind && gap < 1) {
+          const r = Math.max(18, size * 0.56);
+          ctx.fillStyle = disguiseKind === 'corpse' ? '#cfcfcf' : '#fff';
+          ctx.strokeStyle = '#000'; ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          if (disguiseKind === 'corpse') {
+            ctx.rect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-r * 0.35, -r * 0.35); ctx.lineTo(r * 0.35, r * 0.35); ctx.moveTo(r * 0.35, -r * 0.35); ctx.lineTo(-r * 0.35, r * 0.35); ctx.stroke();
+          } else {
+            for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+          return;
+        }
+        if (isParasite) ctx.scale(0.42, 0.42);
+        const h = size / 2;
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000';
+        ctx.lineWidth = cls === 'strong' ? 3.5 : 2.6;
+        if (gap < 1) {
+          ctx.fillRect(-h, -h, size, size); ctx.strokeRect(-h, -h, size, size);
+          if (cls === 'fast' || cls === 'tower' || cls === 'mothership') {
+            ctx.lineWidth = 1.8; ctx.strokeRect(-h + 6, -h + 6, Math.max(2, size - 12), Math.max(2, size - 12));
+          } else if (cls === 'mirage') {
+            ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.strokeRect(-h + 6, -h + 6, Math.max(2, size - 12), Math.max(2, size - 12)); ctx.setLineDash([]);
+          }
+          if (trapped > 0) {
+            ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]); ctx.strokeRect(-h + 4, -h + 4, Math.max(2, size - 8), Math.max(2, size - 8)); ctx.setLineDash([]);
+            ctx.fillStyle = '#000'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('×' + trapped, 0, 4);
+          }
+        } else {
+          const off = gap / 2;
+          ctx.fillRect(-h - off, -h, h, size); ctx.strokeRect(-h - off, -h, h, size);
+          ctx.fillRect(off, -h, h, size); ctx.strokeRect(off, -h, h, size);
+        }
+        if (cls === 'tower' && isAnchored) {
+          ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.setLineDash([7, 6]);
+          ctx.beginPath(); ctx.arc(0, 0, (size * 2.2 + 56) * 1.55, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        }
+        if (fusion > 0.1) {
+          ctx.fillStyle = '#000'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('FUSE ' + fusion.toFixed(1) + ' / 10.0s', 0, -h - 18);
+        }
+        if (label) {
+          ctx.fillStyle = '#000'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(label, 0, -h - 6);
+        }
+        ctx.restore();
+      }
+
+      function render() {
+        const me = state.players.find((p) => p.id === myId);
+        if (me) { camX += (me.x - camX) * 0.16; camY += (me.y - camY) * 0.16; }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-camX, -camY);
+
+        ctx.fillStyle = '#e5e5e5'; ctx.beginPath(); ctx.arc(0, 0, 1040, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.stroke();
+        for (const r of rivers) {
+          const x = Math.min(r.x1, r.x2) - (r.x1 === r.x2 ? r.width / 2 : 0);
+          const y = Math.min(r.y1, r.y2) - (r.y1 === r.y2 ? r.width / 2 : 0);
+          const w = r.x1 === r.x2 ? r.width : Math.abs(r.x2 - r.x1);
+          const h = r.y1 === r.y2 ? r.width : Math.abs(r.y2 - r.y1);
+          ctx.fillStyle = '#ededed'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
+        }
+        ctx.fillStyle = '#141414'; ctx.beginPath(); ctx.arc(0, 0, 420, 0, Math.PI * 2); ctx.fill();
+
+        for (let i = 0; i < ponds.length; i++) {
+          const p = ponds[i], lv = state.ponds[i] !== undefined ? state.ponds[i] : p.maxLevel;
+          ctx.fillStyle = lv > 0 ? '#fff' : '#eee'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#000'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lv > 0 ? String(lv) : '0 (DRY)', p.x, p.y + 5);
+        }
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 10; ctx.strokeRect(-worldSize / 2, -worldSize / 2, worldSize, worldSize);
+
+        for (const b of (state.beams || [])) {
+          ctx.save(); ctx.globalAlpha = b.a; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+          ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+        }
+        for (const p of (state.pulses || [])) {
+          ctx.save(); ctx.globalAlpha = p.a; ctx.strokeStyle = '#000'; ctx.lineWidth = 3.5;
+          ctx.strokeRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); ctx.restore();
+        }
+        for (const s of state.shapes) {
+          ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
+          const sides = s.k === 'tri' ? 3 : (s.k === 'pentagon' ? 5 : 4);
+          ctx.fillStyle = s.k === 'corpse' ? '#cfcfcf' : '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = s.k === 'corpse' ? 2.8 : 2.2;
+          ctx.beginPath();
+          for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; if (i === 0) ctx.moveTo(Math.cos(a) * s.r, Math.sin(a) * s.r); else ctx.lineTo(Math.cos(a) * s.r, Math.sin(a) * s.r); }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          if (s.k === 'corpse') { const cr = s.r * 0.36; ctx.beginPath(); ctx.moveTo(-cr, -cr); ctx.lineTo(cr, cr); ctx.moveTo(cr, -cr); ctx.lineTo(-cr, cr); ctx.stroke(); }
+          ctx.restore();
+        }
+        for (const t of (state.turrets || [])) {
+          ctx.save(); ctx.translate(t.x, t.y);
+          const h = t.s / 2;
+          ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+          if (t.g < 1) { ctx.fillRect(-h, -h, t.s, t.s); ctx.strokeRect(-h, -h, t.s, t.s); ctx.fillStyle = '#000'; ctx.fillRect(-3, -3, 6, 6); }
+          else { ctx.fillRect(-h - t.g / 2, -h, h, t.s); ctx.strokeRect(-h - t.g / 2, -h, h, t.s); ctx.fillRect(t.g / 2, -h, h, t.s); ctx.strokeRect(t.g / 2, -h, h, t.s); }
+          ctx.restore();
+        }
+        for (const n of state.npcs) drawCube(n.x, n.y, n.size, n.splitGap, '', n.variant, false, null, n.trapped, 0, false);
+        for (const m of (state.minions || [])) {
+          ctx.save(); ctx.translate(m.x, m.y);
+          const h = m.s / 2;
+          ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+          if (m.g < 1) { ctx.fillRect(-h, -h, m.s, m.s); ctx.strokeRect(-h, -h, m.s, m.s); ctx.fillStyle = '#000'; ctx.fillRect(-2, -2, 4, 4); }
+          else { ctx.fillRect(-h - m.g / 2, -h, h, m.s); ctx.strokeRect(-h - m.g / 2, -h, h, m.s); ctx.fillRect(m.g / 2, -h, h, m.s); ctx.strokeRect(m.g / 2, -h, h, m.s); }
+          if (m.h) { ctx.setLineDash([3, 2]); ctx.strokeRect(-h - 3, -h - 3, m.s + 6, m.s + 6); ctx.setLineDash([]); }
+          const bw = Math.max(16, m.s * 1.2);
+          ctx.fillStyle = '#fff'; ctx.fillRect(-bw / 2, -h - 8, bw, 3.5);
+          ctx.fillStyle = '#000'; ctx.fillRect(-bw / 2, -h - 8, bw * m.cp, 3.5);
+          ctx.strokeRect(-bw / 2, -h - 8, bw, 3.5);
+          ctx.restore();
+        }
+        for (const p of state.players) {
+          if (!p.alive || p.trappedBy) continue;
+          drawCube(p.x, p.y, p.size, p.splitGap, p.name, p.classType, p.isParasite, p.disguiseKind, p.trapped, p.fusion, p.isAnchored);
+        }
+        ctx.restore();
+
+        const mw = mini.width, mh = mini.height, toM = (v) => ((v + worldSize / 2) / worldSize) * mw;
+        mctx.clearRect(0, 0, mw, mh);
+        mctx.fillStyle = '#ddd'; mctx.beginPath(); mctx.arc(mw / 2, mh / 2, (1040 / worldSize) * mw, 0, Math.PI * 2); mctx.fill();
+        mctx.fillStyle = '#000'; mctx.beginPath(); mctx.arc(mw / 2, mh / 2, (420 / worldSize) * mw, 0, Math.PI * 2); mctx.fill();
+        for (const p of ponds) { mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 1.2; mctx.beginPath(); mctx.arc(toM(p.x), toM(p.y), Math.max(2, (p.r / worldSize) * mw), 0, Math.PI * 2); mctx.fill(); mctx.stroke(); }
+        for (const m of (state.minions || [])) { mctx.fillStyle = '#000'; mctx.fillRect(toM(m.x) - 1, toM(m.y) - 1, 2, 2); }
+        for (const p of state.players) {
+          if (!p.alive) continue;
+          mctx.fillStyle = p.id === myId ? '#000' : '#555';
+          mctx.beginPath(); mctx.arc(toM(p.x), toM(p.y), p.id === myId ? 3.5 : 2.5, 0, Math.PI * 2); mctx.fill();
+        }
+        requestAnimationFrame(render);
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>
